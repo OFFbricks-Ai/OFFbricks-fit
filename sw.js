@@ -1,38 +1,21 @@
-// Guarda a app para funcionar sem rede. Com rede, vai sempre buscar a versão mais recente.
-const CACHE = 'registo-tanita-v1';
-const FICHEIROS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+// OFFspares – service worker: guarda a app para abrir offline; as APIs vão sempre à rede.
+const CACHE = 'offspares-v1.4';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'offbricks-logo.png', 'offbricks-logo-dark.png'];
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHEIROS)).then(() => self.skipWaiting()));
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener('fetch', (e) => {
-  const pedido = e.request;
-  if (pedido.method !== 'GET') return;
-  const url = new URL(pedido.url);
-  const guardar = (res) => {
-    if (res && (res.ok || res.type === 'opaque')) {
-      const copia = res.clone();
-      caches.open(CACHE).then((c) => c.put(pedido, copia));
-    }
-    return res;
-  };
-  if (url.origin !== self.location.origin) {
-    // Tipos de letra: usa a cópia guardada se existir.
-    e.respondWith(caches.match(pedido).then((h) => h || fetch(pedido).then(guardar)));
-    return;
-  }
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.endsWith('version.json')) return;
   e.respondWith(
-    fetch(pedido).then(guardar).catch(() =>
-      caches.match(pedido, { ignoreSearch: true }).then((h) => h || caches.match('index.html'))
-    )
+    fetch(e.request).then(r => {
+      const copy = r.clone();
+      caches.open(CACHE).then(c => c.put(e.request, copy));
+      return r;
+    }).catch(() => caches.match(e.request))
   );
 });
